@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planner — Todo · Calendar · Notes</title>
+<style>
+  /* ── Design tokens ───────────────────────── */
+  :root {
+    --bg:        #F7F6F3;
+    --surface:   #FFFFFF;
+    --border:    #E0DED8;
+    --ink:       #1A1917;
+    --ink-2:     #5A5751;
+    --ink-3:     #9B968E;
+    --accent:    #2D4FE8;
+    --accent-lt: #EBF0FF;
+    --accent-dk: #1A35C0;
+    --danger:    #E03030;
+    --warn:      #E89D00;
+    --ok:        #22A06B;
+    --card-r:    12px;
+    --col-w:     260px;
+    --sidebar-w: 60px;
+    --shadow:    0 2px 8px rgba(0,0,0,.08);
+    --shadow-lg: 0 8px 32px rgba(0,0,0,.14);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); min-height:100vh; display:flex; overflow:hidden; height:100vh; }
+
+  /* ── Sidebar ────────────────────────────── */
+  #sidebar {
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 0;
+    gap: 8px;
+    z-index: 100;
+    flex-shrink: 0;
+  }
+  .nav-btn {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--ink-3);
+    font-size: 18px;
+    transition: background .15s, color .15s;
+  }
+  .nav-btn:hover { background: var(--bg); color: var(--ink); }
+  .nav-btn.active { background: var(--accent-lt); color: var(--accent); }
+  .nav-logo {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; letter-spacing: -.5px;
+    margin-bottom: 8px;
+  }
+  .nav-divider { width: 28px; height: 1px; background: var(--border); margin: 4px 0; }
+
+  /* ── Main area ──────────────────────────── */
+  #main {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .page { display:none; flex:1; overflow:hidden; }
+  .page.active { display:flex; }
+
+  /* ── Top bar ────────────────────────────── */
+  .topbar {
+    height: 52px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 12px;
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  .topbar h1 { font-size: 15px; font-weight: 600; flex: 1; }
+  .btn {
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background .15s, opacity .15s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-dk); }
+  .btn-ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: var(--bg); }
+  .btn-danger { background: #FEE; color: var(--danger); border: 1px solid #FCC; }
+  .btn-danger:hover { background: #FCC; }
+
+  /* ══════════════════════════════════════════
+     TODO PAGE
+  ══════════════════════════════════════════ */
+  #page-todo {
+    flex-direction: column;
+  }
+  #todo-board {
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 20px;
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  /* ── Column ─────────────────────────────── */
+  .todo-col {
+    width: var(--col-w);
+    flex-shrink: 0;
+    background: var(--surface);
+    border-radius: var(--card-r);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 120px);
+    box-shadow: var(--shadow);
+    transition: box-shadow .15s;
+  }
+  .col-header {
+    display: flex;
+    align-items: center;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--border);
+    gap: 6px;
+  }
+  .col-title-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    outline: none;
+    min-width: 0;
+  }
+  .col-title-input::placeholder { color: var(--ink-3); }
+  .col-actions { display: flex; gap: 2px; }
+  .icon-btn {
+    width: 28px; height: 28px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: transparent;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    color: var(--ink-2);
+    transition: background .1s, color .1s;
+  }
+  .icon-btn:hover { background: var(--bg); }
+  .icon-btn.danger:hover { background: #FEE; color: var(--danger); border-color: #FCC; }
+  .col-count {
+    font-size: 11px;
+    color: var(--ink-3);
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 1px 6px;
+    font-weight: 500;
+  }
+
+  .col-items {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 48px;
+  }
+  .col-items.drag-over {
+    background: var(--accent-lt);
+    border-radius: 8px;
+  }
+
+  /* ── Card ────────────────────────────────── */
+  .todo-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    cursor: grab;
+    transition: box-shadow .15s, transform .15s, border-color .15s;
+    position: relative;
+  }
+  .todo-card:hover { box-shadow: var(--shadow); border-color: #ccc; }
+  .todo-card.dragging { opacity: .4; cursor: grabbing; }
+  .todo-card:active { cursor: grabbing; }
+  .card-title { font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 4px; }
+  .card-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 20px;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+  }
+  .badge-high   { background: #FEE; color: var(--danger); }
+  .badge-medium { background: #FFF4D6; color: #9A6200; }
+  .badge-low    { background: #E8F7EE; color: var(--ok); }
+  .badge-none   { background: var(--border); color: var(--ink-3); }
+  .card-date { font-size: 10px; color: var(--ink-3); margin-left: auto; }
+  .card-body-preview { font-size: 11px; color: var(--ink-2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .col-add-btn {
+    margin: 8px 10px;
+    width: calc(100% - 20px);
+    padding: 7px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: background .1s, color .1s, border-color .1s;
+  }
+  .col-add-btn:hover { background: var(--accent-lt); color: var(--accent); border-color: var(--accent); }
+
+  /* add-column ghost */
+  .add-col-ghost {
+    width: 200px;
+    flex-shrink: 0;
+    height: 100px;
+    border: 2px dashed var(--border);
+    border-radius: var(--card-r);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+    gap: 6px;
+  }
+  .add-col-ghost:hover { background: var(--accent-lt); color: var(--accent); border-color: var(--accent); }
+
+  /* ══════════════════════════════════════════
+     ITEM DETAIL PANEL
+  ══════════════════════════════════════════ */
+  #detail-panel {
+    position: fixed;
+    top: 0; right: 0;
+    width: 340px;
+    height: 100vh;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform .25s cubic-bezier(.4,0,.2,1);
+    overflow: hidden;
+  }
+  #detail-panel.open { transform: translateX(0); }
+  .panel-topbar {
+    padding: 16px 18px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .panel-topbar h2 { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .field-group { display: flex; flex-direction: column; gap: 5px; }
+  .field-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--ink-3); }
+  .field-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--bg);
+    outline: none;
+    transition: border-color .15s;
+    font-family: inherit;
+  }
+  .field-input:focus { border-color: var(--accent); background: #fff; }
+  .field-row { display: flex; gap: 10px; }
+  .field-row .field-group { flex: 1; }
+  select.field-input { cursor: pointer; }
+  textarea.field-input { resize: vertical; min-height: 80px; }
+  .panel-footer {
+    padding: 14px 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .panel-footer .btn { flex: 1; justify-content: center; }
+
+  /* ══════════════════════════════════════════
+     FULL EDITOR PAGE
+  ══════════════════════════════════════════ */
+  #page-editor {
+    flex-direction: column;
+  }
+  #editor-toolbar {
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  .toolbar-btn {
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--ink-2);
+    font-family: inherit;
+    transition: background .1s, border-color .1s;
+  }
+  .toolbar-btn:hover { background: var(--bg); border-color: var(--border); }
+  .toolbar-btn.active { background: var(--accent-lt); color: var(--accent); border-color: var(--accent); }
+  .toolbar-sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  #editor-canvas {
+    flex: 1;
+    overflow-y: auto;
+    padding: 40px 80px;
+    outline: none;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--ink);
+  }
+  #editor-canvas h1 { font-size: 28px; font-weight: 700; margin-bottom: 16px; }
+  #editor-canvas h2 { font-size: 20px; font-weight: 600; margin: 20px 0 8px; }
+  #editor-canvas h3 { font-size: 16px; font-weight: 600; margin: 16px 0 6px; }
+  #editor-canvas p  { margin-bottom: 10px; }
+  #editor-canvas ul,#editor-canvas ol { margin-left: 24px; margin-bottom: 10px; }
+  #editor-canvas blockquote { border-left: 3px solid var(--accent); padding-left: 14px; color: var(--ink-2); font-style: italic; }
+  #editor-canvas[contenteditable=true]:empty::before { content: 'Start writing…'; color: var(--ink-3); pointer-events: none; }
+
+  /* ══════════════════════════════════════════
+     CALENDAR PAGE
+  ══════════════════════════════════════════ */
+  #page-calendar { flex-direction: column; }
+  #cal-header {
+    height: 52px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 12px;
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  #cal-header h1 { font-size: 15px; font-weight: 600; }
+  .cal-nav { display: flex; gap: 4px; align-items: center; }
+  .cal-nav button {
+    border: 1px solid var(--border);
+    background: transparent;
+    border-radius: 7px;
+    width: 28px; height: 28px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--ink-2);
+    transition: background .1s;
+  }
+  .cal-nav button:hover { background: var(--bg); }
+  .cal-month-label { font-size: 15px; font-weight: 700; min-width: 140px; text-align: center; }
+  #cal-body { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 0; }
+  #cal-day-labels {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .cal-day-label {
+    padding: 8px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: var(--ink-3);
+    text-align: left;
+    border-right: 1px solid var(--border);
+  }
+  .cal-day-label:last-child { border-right: none; }
+  #cal-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-auto-rows: 1fr;
+    overflow-y: auto;
+  }
+  .cal-cell {
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    cursor: pointer;
+    min-height: 90px;
+    transition: background .1s;
+    position: relative;
+    overflow: hidden;
+  }
+  .cal-cell:hover { background: var(--accent-lt); }
+  .cal-cell:nth-child(7n) { border-right: none; }
+  .cal-cell.other-month .cal-date { color: var(--ink-3); }
+  .cal-cell.today { background: var(--accent-lt); }
+  .cal-cell.today .cal-date {
+    background: var(--accent);
+    color: #fff;
+    border-radius: 50%;
+    width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .cal-date { font-size: 13px; font-weight: 500; color: var(--ink); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+  .cal-event {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .cal-event.type-todo { background: var(--accent-lt); color: var(--accent); }
+  .cal-event.type-event { background: #E8F7EE; color: var(--ok); }
+  .cal-event.type-start { background: #FFF4D6; color: #9A6200; }
+  .cal-event.type-end   { background: #FEE; color: var(--danger); }
+
+  /* timeline strip */
+  .cal-event.timeline-bar {
+    border-radius: 0;
+    margin: 0 -8px;
+    padding: 2px 8px;
+  }
+  .cal-event.tl-start { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .cal-event.tl-end   { border-radius: 0 4px 4px 0; margin-right: 0; }
+  .cal-event.tl-solo  { border-radius: 4px; margin: 0; }
+
+  /* ── Event detail / create modal ─────────── */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.3);
+    z-index: 300;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface);
+    border-radius: 14px;
+    width: 380px;
+    max-width: 95vw;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: scale(.95);
+    transition: transform .2s;
+  }
+  .modal-overlay.open .modal { transform: scale(1); }
+  .modal-header { padding: 16px 18px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+  .modal-header h3 { flex: 1; font-size: 14px; font-weight: 600; }
+  .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-footer { padding: 14px 18px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
+
+  /* ── Scrollbars ─────────────────────────── */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── Utility ────────────────────────────── */
+  .spacer { flex: 1; }
+  .text-muted { color: var(--ink-3); font-size: 12px; }
+  .empty-state { text-align: center; color: var(--ink-3); font-size: 13px; padding: 32px 16px; }
+  .empty-state .icon { font-size: 32px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ──────────────── SIDEBAR ──────────────── -->
+<nav id="sidebar">
+  <div class="nav-logo">P</div>
+  <div class="nav-divider"></div>
+  <button class="nav-btn active" id="nav-todo" title="Todo / Kanban" onclick="switchPage('todo')">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+  </button>
+  <button class="nav-btn" id="nav-calendar" title="Calendar" onclick="switchPage('calendar')">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+  </button>
+  <button class="nav-btn" id="nav-notes" title="Quick Notes" onclick="switchPage('notes')">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10,9 9,9 8,9"/></svg>
+  </button>
+</nav>
+
+<!-- ──────────────── MAIN ──────────────── -->
+<div id="main">
+
+  <!-- ═══════ TODO PAGE ═══════ -->
+  <div class="page active" id="page-todo">
+    <div class="topbar">
+      <h1>My Board</h1>
+      <span class="text-muted" id="todo-count"></span>
+      <button class="btn btn-primary" onclick="addColumn()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Column
+      </button>
+    </div>
+    <div id="todo-board"></div>
+  </div>
+
+  <!-- ═══════ CALENDAR PAGE ═══════ -->
+  <div class="page" id="page-calendar">
+    <div id="cal-header">
+      <div class="cal-nav">
+        <button onclick="calNav(-1)">&#8249;</button>
+        <span class="cal-month-label" id="cal-month-label"></span>
+        <button onclick="calNav(1)">&#8250;</button>
+      </div>
+      <button class="btn btn-ghost" onclick="calGoToday()">Today</button>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" onclick="openEventModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        New Event
+      </button>
+    </div>
+    <div id="cal-body">
+      <div id="cal-day-labels">
+        <div class="cal-day-label">Sun</div>
+        <div class="cal-day-label">Mon</div>
+        <div class="cal-day-label">Tue</div>
+        <div class="cal-day-label">Wed</div>
+        <div class="cal-day-label">Thu</div>
+        <div class="cal-day-label">Fri</div>
+        <div class="cal-day-label">Sat</div>
+      </div>
+      <div id="cal-grid"></div>
+    </div>
+  </div>
+
+  <!-- ═══════ QUICK NOTES PAGE ═══════ -->
+  <div class="page" id="page-notes">
+    <div class="topbar">
+      <h1>Quick Notes</h1>
+      <button class="btn btn-primary" onclick="addNote()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        New Note
+      </button>
+    </div>
+    <div id="notes-grid" style="flex:1;overflow-y:auto;padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;align-content:start;"></div>
+  </div>
+
+  <!-- ═══════ FULL EDITOR PAGE ═══════ -->
+  <div class="page" id="page-editor">
+    <div class="topbar">
+      <button class="btn btn-ghost" onclick="closeEditor()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15,18 9,12 15,6"/></svg>
+        Back
+      </button>
+      <h1 id="editor-title">Untitled</h1>
+      <button class="btn btn-primary" onclick="saveEditor()">Save</button>
+    </div>
+    <div id="editor-toolbar">
+      <button class="toolbar-btn" onclick="fmt('bold')"><b>B</b></button>
+      <button class="toolbar-btn" onclick="fmt('italic')"><i>I</i></button>
+      <button class="toolbar-btn" onclick="fmt('underline')"><u>U</u></button>
+      <button class="toolbar-btn" onclick="fmt('strikeThrough')"><s>S</s></button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="fmt('formatBlock','h1')">H1</button>
+      <button class="toolbar-btn" onclick="fmt('formatBlock','h2')">H2</button>
+      <button class="toolbar-btn" onclick="fmt('formatBlock','h3')">H3</button>
+      <button class="toolbar-btn" onclick="fmt('formatBlock','p')">P</button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="fmt('insertUnorderedList')">• List</button>
+      <button class="toolbar-btn" onclick="fmt('insertOrderedList')">1. List</button>
+      <button class="toolbar-btn" onclick="fmt('formatBlock','blockquote')">❝ Quote</button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="fmt('removeFormat')">Clear</button>
+    </div>
+    <div id="editor-canvas" contenteditable="true" spellcheck="true"></div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- ──────────────── DETAIL PANEL ──────────────── -->
+<div id="detail-panel">
+  <div class="panel-topbar">
+    <h2>Item Detail</h2>
+    <button class="icon-btn danger" onclick="deleteCurrentItem()" title="Delete">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3,6 5,6 21,6"/><path d="M19,6l-1,14H6L5,6"/><path d="M10,11v6"/><path d="M14,11v6"/><path d="M9,6V4h6v2"/></svg>
+    </button>
+    <button class="icon-btn" onclick="closePanel()" title="Close">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="panel-body">
+    <div class="field-group">
+      <label class="field-label">Title</label>
+      <input class="field-input" id="dp-title" placeholder="Item title…" oninput="syncPanel()">
+    </div>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label">Subject</label>
+        <input class="field-input" id="dp-subject" placeholder="Topic…" oninput="syncPanel()">
+      </div>
+      <div class="field-group">
+        <label class="field-label">Priority</label>
+        <select class="field-input" id="dp-priority" onchange="syncPanel()">
+          <option value="none">None</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label">Start Date</label>
+        <input class="field-input" type="date" id="dp-date" oninput="syncPanel()">
+      </div>
+      <div class="field-group">
+        <label class="field-label">Due Date</label>
+        <input class="field-input" type="date" id="dp-due" oninput="syncPanel()">
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label">Notes</label>
+      <textarea class="field-input" id="dp-body" rows="5" placeholder="Write something…" oninput="syncPanel()"></textarea>
+    </div>
+  </div>
+  <div class="panel-footer">
+    <button class="btn btn-ghost" onclick="closePanel()">Cancel</button>
+    <button class="btn btn-ghost" onclick="openFullEditor()">Open Full</button>
+    <button class="btn btn-primary" onclick="closePanel()">Save</button>
+  </div>
+</div>
+
+<!-- ──────────────── CALENDAR EVENT MODAL ──────────────── -->
+<div class="modal-overlay" id="event-modal-overlay" onclick="handleOverlayClick(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="event-modal-title">New Event</h3>
+      <button class="icon-btn" onclick="closeEventModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field-group">
+        <label class="field-label">Event Title</label>
+        <input class="field-input" id="ev-title" placeholder="Event name…">
+      </div>
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label">Start Date</label>
+          <input class="field-input" type="date" id="ev-start">
+        </div>
+        <div class="field-group">
+          <label class="field-label">End Date</label>
+          <input class="field-input" type="date" id="ev-end">
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Notes</label>
+        <textarea class="field-input" id="ev-notes" rows="3" placeholder="Optional description…"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeEventModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEvent()">Save Event</button>
+    </div>
+  </div>
+</div>
+
+<!-- ──────────────── SCRIPTS ──────────────── -->
+<script>
+/* ══════════════════════════════════════════════════════
+   DATA STORE  (in-memory, no database)
+══════════════════════════════════════════════════════ */
+let state = {
+  columns: [
+    {
+      id: 'col-1', title: 'Backlog',
+      items: [
+        { id:'item-1', title:'Research UI frameworks', subject:'Dev', priority:'medium', date:'', due:'2026-06-20', body:'Compare React, Vue, Svelte for the new project.' },
+        { id:'item-2', title:'Write project brief', subject:'Planning', priority:'high', date:'2026-06-12', due:'2026-06-15', body:'' },
+      ]
+    },
+    {
+      id: 'col-2', title: 'In Progress',
+      items: [
+        { id:'item-3', title:'Design wireframes', subject:'Design', priority:'high', date:'2026-06-10', due:'2026-06-14', body:'Home page, settings, onboarding flow.' },
+      ]
+    },
+    {
+      id: 'col-3', title: 'Review',
+      items: [
+        { id:'item-4', title:'Code review PR #42', subject:'Dev', priority:'low', date:'', due:'', body:'' },
+      ]
+    },
+    {
+      id: 'col-4', title: 'Done',
+      items: [
+        { id:'item-5', title:'Set up repo', subject:'Dev', priority:'none', date:'2026-06-01', due:'2026-06-03', body:'' },
+      ]
+    },
+  ],
+  events: [
+    { id:'ev-1', title:'Team sync', start:'2026-06-14', end:'2026-06-14', notes:'Weekly check-in' },
+    { id:'ev-2', title:'Sprint planning', start:'2026-06-16', end:'2026-06-17', notes:'' },
+  ],
+  notes: [
+    { id:'note-1', title:'Shopping list', body:'• Milk\n• Eggs\n• Bread\n• Coffee', color:'#FFF9E6' },
+    { id:'note-2', title:'Meeting ideas', body:'Discuss Q3 roadmap, hiring plans, design system.', color:'#EBF0FF' },
+  ],
+  nextId: 100
+};
+
+let currentPage = 'todo';
+let currentItemId = null;
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth();
+let dragSourceColId = null;
+let dragItemId = null;
+let editorItemId = null;
+let editorNoteId = null;
+let editingEventId = null;
+
+/* ══════════════════════════════════════════════════════
+   UTILS
+══════════════════════════════════════════════════════ */
+function uid() { return 'id-' + (++state.nextId); }
+
+function findItem(id) {
+  for (const col of state.columns) {
+    const item = col.items.find(i => i.id === id);
+    if (item) return { item, col };
+  }
+  return null;
+}
+
+function priorityBadge(p) {
+  const labels = { high:'High', medium:'Med', low:'Low', none:'—' };
+  return `<span class="badge badge-${p||'none'}">${labels[p||'none']}</span>`;
+}
+
+function formatDate(d) {
+  if (!d) return '';
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('en-US', { month:'short', day:'numeric' });
+}
+
+/* ══════════════════════════════════════════════════════
+   PAGE NAVIGATION
+══════════════════════════════════════════════════════ */
+function switchPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  const nb = document.getElementById('nav-' + page);
+  if (nb) nb.classList.add('active');
+  currentPage = page;
+  closePanel();
+  if (page === 'calendar') renderCalendar();
+  if (page === 'notes') renderNotes();
+  if (page === 'todo') renderBoard();
+}
+
+/* ══════════════════════════════════════════════════════
+   TODO BOARD
+══════════════════════════════════════════════════════ */
+function renderBoard() {
+  const board = document.getElementById('todo-board');
+  let total = 0;
+  state.columns.forEach(c => total += c.items.length);
+  document.getElementById('todo-count').textContent = `${total} item${total !== 1 ? 's' : ''}`;
+
+  board.innerHTML = '';
+  state.columns.forEach(col => {
+    board.appendChild(buildColumn(col));
+  });
+
+  // add-column ghost
+  const ghost = document.createElement('div');
+  ghost.className = 'add-col-ghost';
+  ghost.innerHTML = '<span style="font-size:20px">+</span><span>Add Column</span>';
+  ghost.onclick = addColumn;
+  board.appendChild(ghost);
+}
+
+function buildColumn(col) {
+  const el = document.createElement('div');
+  el.className = 'todo-col';
+  el.dataset.colId = col.id;
+
+  el.innerHTML = `
+    <div class="col-header">
+      <input class="col-title-input" value="${escHtml(col.title)}" placeholder="Column name…"
+        onchange="renameColumn('${col.id}', this.value)">
+      <span class="col-count">${col.items.length}</span>
+      <div class="col-actions">
+        <button class="icon-btn" title="Add item" onclick="addItem('${col.id}')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="icon-btn danger" title="Remove column" onclick="removeColumn('${col.id}')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="col-items" data-col-id="${col.id}"
+      ondragover="onDragOver(event)" ondrop="onDrop(event,'${col.id}')"
+      ondragenter="onDragEnter(event)" ondragleave="onDragLeave(event)">
+      ${col.items.map(item => buildCardHtml(item)).join('')}
+    </div>
+    <button class="col-add-btn" onclick="addItem('${col.id}')">+ Add item</button>
+  `;
+  return el;
+}
+
+function buildCardHtml(item) {
+  const due = item.due ? `<span class="card-date">${formatDate(item.due)}</span>` : '';
+  const preview = item.body ? `<div class="card-body-preview">${escHtml(item.body)}</div>` : '';
+  return `
+    <div class="todo-card" data-item-id="${item.id}"
+      draggable="true"
+      ondragstart="onDragStart(event,'${item.id}')"
+      ondragend="onDragEnd(event)"
+      onclick="openPanel('${item.id}')">
+      <div class="card-title">${escHtml(item.title) || '<span style="color:var(--ink-3)">Untitled</span>'}</div>
+      <div class="card-meta">
+        ${priorityBadge(item.priority)}
+        ${item.subject ? `<span class="badge badge-none">${escHtml(item.subject)}</span>` : ''}
+        ${due}
+      </div>
+      ${preview}
+    </div>
+  `;
+}
+
+function addColumn() {
+  const col = { id: uid(), title: 'New Column', items: [] };
+  state.columns.push(col);
+  renderBoard();
+  // focus the new title input
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('.col-title-input');
+    inputs[inputs.length - 1]?.focus();
+  }, 50);
+}
+
+function removeColumn(colId) {
+  if (!confirm('Remove this column and all its items?')) return;
+  state.columns = state.columns.filter(c => c.id !== colId);
+  renderBoard();
+}
+
+function renameColumn(colId, val) {
+  const col = state.columns.find(c => c.id === colId);
+  if (col) col.title = val;
+  // re-render count only
+  document.querySelector(`.todo-col[data-col-id="${colId}"] .col-count`).textContent = col.items.length;
+}
+
+function addItem(colId) {
+  const col = state.columns.find(c => c.id === colId);
+  if (!col) return;
+  const item = { id: uid(), title:'', subject:'', priority:'none', date:'', due:'', body:'' };
+  col.items.push(item);
+  renderBoard();
+  openPanel(item.id);
+}
+
+/* ══════════════════════════════════════════════════════
+   DRAG AND DROP
+══════════════════════════════════════════════════════ */
+function onDragStart(e, itemId) {
+  dragItemId = itemId;
+  const result = findItem(itemId);
+  if (result) dragSourceColId = result.col.id;
+  e.dataTransfer.effectAllowed = 'move';
+  setTimeout(() => e.target.classList.add('dragging'), 0);
+}
+
+function onDragEnd(e) {
+  e.target.classList.remove('dragging');
+  document.querySelectorAll('.col-items.drag-over').forEach(el => el.classList.remove('drag-over'));
+}
+
+function onDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+}
+
+function onDragEnter(e) {
+  const container = e.currentTarget;
+  container.classList.add('drag-over');
+}
+
+function onDragLeave(e) {
+  const container = e.currentTarget;
+  if (!container.contains(e.relatedTarget)) {
+    container.classList.remove('drag-over');
+  }
+}
+
+function onDrop(e, targetColId) {
+  e.preventDefault();
+  const container = e.currentTarget;
+  container.classList.remove('drag-over');
+  if (!dragItemId || dragSourceColId === targetColId) { renderBoard(); return; }
+
+  // Remove from source
+  const srcCol = state.columns.find(c => c.id === dragSourceColId);
+  const tgtCol = state.columns.find(c => c.id === targetColId);
+  if (!srcCol || !tgtCol) return;
+
+  const idx = srcCol.items.findIndex(i => i.id === dragItemId);
+  if (idx === -1) return;
+  const [item] = srcCol.items.splice(idx, 1);
+  tgtCol.items.push(item);
+
+  dragItemId = null;
+  dragSourceColId = null;
+  renderBoard();
+}
+
+/* ══════════════════════════════════════════════════════
+   DETAIL PANEL
+══════════════════════════════════════════════════════ */
+function openPanel(itemId) {
+  currentItemId = itemId;
+  const result = findItem(itemId);
+  if (!result) return;
+  const { item } = result;
+  document.getElementById('dp-title').value = item.title;
+  document.getElementById('dp-subject').value = item.subject || '';
+  document.getElementById('dp-priority').value = item.priority || 'none';
+  document.getElementById('dp-date').value = item.date || '';
+  document.getElementById('dp-due').value = item.due || '';
+  document.getElementById('dp-body').value = item.body || '';
+  document.getElementById('detail-panel').classList.add('open');
+}
+
+function closePanel() {
+  document.getElementById('detail-panel').classList.remove('open');
+  currentItemId = null;
+  renderBoard();
+}
+
+function syncPanel() {
+  if (!currentItemId) return;
+  const result = findItem(currentItemId);
+  if (!result) return;
+  const item = result.item;
+  item.title    = document.getElementById('dp-title').value;
+  item.subject  = document.getElementById('dp-subject').value;
+  item.priority = document.getElementById('dp-priority').value;
+  item.date     = document.getElementById('dp-date').value;
+  item.due      = document.getElementById('dp-due').value;
+  item.body     = document.getElementById('dp-body').value;
+}
+
+function deleteCurrentItem() {
+  if (!currentItemId) return;
+  if (!confirm('Delete this item?')) return;
+  for (const col of state.columns) {
+    const idx = col.items.findIndex(i => i.id === currentItemId);
+    if (idx !== -1) { col.items.splice(idx, 1); break; }
+  }
+  closePanel();
+}
+
+/* ══════════════════════════════════════════════════════
+   FULL EDITOR
+══════════════════════════════════════════════════════ */
+function openFullEditor() {
+  syncPanel();
+  if (!currentItemId) return;
+  const result = findItem(currentItemId);
+  if (!result) return;
+  editorItemId = currentItemId;
+  editorNoteId = null;
+  document.getElementById('editor-title').textContent = result.item.title || 'Untitled';
+  document.getElementById('editor-canvas').innerHTML = result.item.body
+    ? result.item.body.replace(/\n/g, '<br>')
+    : '';
+  closePanel();
+  switchPage('editor');
+}
+
+function openNoteEditor(noteId) {
+  const note = state.notes.find(n => n.id === noteId);
+  if (!note) return;
+  editorNoteId = noteId;
+  editorItemId = null;
+  document.getElementById('editor-title').textContent = note.title || 'Untitled Note';
+  document.getElementById('editor-canvas').innerHTML = note.body
+    ? note.body.replace(/\n/g, '<br>')
+    : '';
+  switchPage('editor');
+}
+
+function closeEditor() {
+  saveEditor();
+  switchPage(editorNoteId ? 'notes' : 'todo');
+}
+
+function saveEditor() {
+  const html = document.getElementById('editor-canvas').innerHTML;
+  const text = document.getElementById('editor-canvas').innerText;
+  if (editorItemId) {
+    const result = findItem(editorItemId);
+    if (result) result.item.body = text;
+  } else if (editorNoteId) {
+    const note = state.notes.find(n => n.id === editorNoteId);
+    if (note) note.body = text;
+  }
+}
+
+function fmt(cmd, val) {
+  document.getElementById('editor-canvas').focus();
+  document.execCommand(cmd, false, val || null);
+}
+
+/* ══════════════════════════════════════════════════════
+   CALENDAR
+══════════════════════════════════════════════════════ */
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+function calNav(dir) {
+  calMonth += dir;
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  if (calMonth < 0)  { calMonth = 11; calYear--; }
+  renderCalendar();
+}
+
+function calGoToday() {
+  const now = new Date();
+  calYear = now.getFullYear();
+  calMonth = now.getMonth();
+  renderCalendar();
+}
+
+function renderCalendar() {
+  document.getElementById('cal-month-label').textContent = `${MONTHS[calMonth]} ${calYear}`;
+  const grid = document.getElementById('cal-grid');
+  grid.innerHTML = '';
+
+  const today = new Date();
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const daysInPrevMonth = new Date(calYear, calMonth, 0).getDate();
+
+  const cells = [];
+  // prev month padding
+  for (let i = firstDay - 1; i >= 0; i--) {
+    cells.push({ day: daysInPrevMonth - i, month: calMonth - 1, year: calYear, other: true });
+  }
+  // current month
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ day: d, month: calMonth, year: calYear, other: false });
+  }
+  // next month padding
+  const remaining = 42 - cells.length;
+  for (let d = 1; d <= remaining; d++) {
+    cells.push({ day: d, month: calMonth + 1, year: calYear, other: true });
+  }
+
+  // Build events map
+  const allEvents = getCalendarEvents();
+
+  cells.forEach(cell => {
+    const realMonth = cell.month < 0 ? 11 : (cell.month > 11 ? 0 : cell.month);
+    const realYear  = cell.month < 0 ? cell.year - 1 : (cell.month > 11 ? cell.year + 1 : cell.year);
+    const dateStr = `${realYear}-${String(realMonth + 1).padStart(2,'0')}-${String(cell.day).padStart(2,'0')}`;
+    const isToday = today.getFullYear() === realYear && today.getMonth() === realMonth && today.getDate() === cell.day;
+
+    const cellEl = document.createElement('div');
+    cellEl.className = 'cal-cell' + (cell.other ? ' other-month' : '') + (isToday ? ' today' : '');
+    cellEl.dataset.date = dateStr;
+    cellEl.onclick = () => openEventModal(dateStr);
+
+    const dateDiv = document.createElement('div');
+    dateDiv.className = 'cal-date';
+    dateDiv.textContent = cell.day;
+    cellEl.appendChild(dateDiv);
+
+    // events on this day
+    const dayEvents = allEvents.filter(ev => ev.dates.includes(dateStr));
+    dayEvents.slice(0, 3).forEach(ev => {
+      const evEl = document.createElement('div');
+      const isFirst = ev.dates[0] === dateStr;
+      const isLast  = ev.dates[ev.dates.length - 1] === dateStr;
+      let cls = 'cal-event';
+      if (ev.span > 1) {
+        cls += ' timeline-bar';
+        if (isFirst && isLast) cls += ' tl-solo';
+        else if (isFirst)      cls += ' tl-start';
+        else if (isLast)       cls += ' tl-end';
+      }
+      cls += ' type-' + ev.type;
+      evEl.className = cls;
+      evEl.textContent = (isFirst || ev.span === 1) ? ev.title : '';
+      evEl.title = ev.title;
+      evEl.onclick = (e) => { e.stopPropagation(); editEventModal(ev.id, ev.source); };
+      cellEl.appendChild(evEl);
+    });
+
+    grid.appendChild(cellEl);
+  });
+}
+
+function getCalendarEvents() {
+  const all = [];
+
+  // Custom events
+  state.events.forEach(ev => {
+    const dates = dateRange(ev.start, ev.end);
+    all.push({ id: ev.id, title: ev.title, dates, span: dates.length, type: 'event', source: 'event' });
+  });
+
+  // Todo items with due date
+  state.columns.forEach(col => {
+    col.items.forEach(item => {
+      if (item.due) {
+        const dates = item.date ? dateRange(item.date, item.due) : [item.due];
+        all.push({ id: item.id, title: item.title || 'Untitled', dates, span: dates.length, type: 'todo', source: 'todo' });
+      }
+    });
+  });
+
+  return all;
+}
+
+function dateRange(start, end) {
+  const result = [];
+  if (!start || !end) return start ? [start] : [];
+  const s = new Date(start + 'T00:00:00');
+  const e = new Date(end   + 'T00:00:00');
+  if (s > e) return [start];
+  let cur = new Date(s);
+  while (cur <= e) {
+    result.push(cur.toISOString().split('T')[0]);
+    cur.setDate(cur.getDate() + 1);
+  }
+  return result;
+}
+
+/* ══════════════════════════════════════════════════════
+   EVENT MODAL
+══════════════════════════════════════════════════════ */
+function openEventModal(dateStr) {
+  editingEventId = null;
+  document.getElementById('event-modal-title').textContent = 'New Event';
+  document.getElementById('ev-title').value = '';
+  document.getElementById('ev-start').value = dateStr || '';
+  document.getElementById('ev-end').value = dateStr || '';
+  document.getElementById('ev-notes').value = '';
+  document.getElementById('event-modal-overlay').classList.add('open');
+}
+
+function editEventModal(id, source) {
+  if (source === 'todo') {
+    // open panel instead
+    closeEventModal();
+    switchPage('todo');
+    openPanel(id);
+    return;
+  }
+  const ev = state.events.find(e => e.id === id);
+  if (!ev) return;
+  editingEventId = id;
+  document.getElementById('event-modal-title').textContent = 'Edit Event';
+  document.getElementById('ev-title').value = ev.title;
+  document.getElementById('ev-start').value = ev.start;
+  document.getElementById('ev-end').value = ev.end;
+  document.getElementById('ev-notes').value = ev.notes || '';
+  document.getElementById('event-modal-overlay').classList.add('open');
+}
+
+function closeEventModal() {
+  document.getElementById('event-modal-overlay').classList.remove('open');
+  editingEventId = null;
+}
+
+function handleOverlayClick(e) {
+  if (e.target === document.getElementById('event-modal-overlay')) closeEventModal();
+}
+
+function saveEvent() {
+  const title = document.getElementById('ev-title').value.trim();
+  const start = document.getElementById('ev-start').value;
+  const end   = document.getElementById('ev-end').value;
+  const notes = document.getElementById('ev-notes').value;
+  if (!title || !start) { alert('Please enter a title and start date.'); return; }
+  if (editingEventId) {
+    const ev = state.events.find(e => e.id === editingEventId);
+    if (ev) { ev.title = title; ev.start = start; ev.end = end || start; ev.notes = notes; }
+  } else {
+    state.events.push({ id: uid(), title, start, end: end || start, notes });
+  }
+  closeEventModal();
+  renderCalendar();
+}
+
+/* ══════════════════════════════════════════════════════
+   QUICK NOTES
+══════════════════════════════════════════════════════ */
+const NOTE_COLORS = ['#FFF9E6','#EBF0FF','#E8F7EE','#FFF0F0','#F3F0FF'];
+
+function renderNotes() {
+  const grid = document.getElementById('notes-grid');
+  grid.innerHTML = '';
+  if (state.notes.length === 0) {
+    grid.innerHTML = '<div class="empty-state"><div class="icon">📝</div>No notes yet. Click "New Note" to start.</div>';
+    return;
+  }
+  state.notes.forEach(note => {
+    const card = document.createElement('div');
+    card.style.cssText = `
+      background:${note.color};border:1px solid ${note.color === '#FFFFFF' ? 'var(--border)' : 'transparent'};
+      border-radius:var(--card-r);padding:14px;cursor:pointer;
+      transition:box-shadow .15s;min-height:100px;display:flex;flex-direction:column;gap:6px;
+    `;
+    card.onmouseenter = () => card.style.boxShadow = 'var(--shadow)';
+    card.onmouseleave = () => card.style.boxShadow = '';
+
+    const titleEl = document.createElement('div');
+    titleEl.style.cssText = 'font-size:14px;font-weight:600;color:var(--ink);';
+    titleEl.textContent = note.title || 'Untitled';
+
+    const bodyEl = document.createElement('div');
+    bodyEl.style.cssText = 'font-size:12px;color:var(--ink-2);flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;white-space:pre-wrap;';
+    bodyEl.textContent = note.body || '';
+
+    const footer = document.createElement('div');
+    footer.style.cssText = 'display:flex;gap:6px;margin-top:4px;';
+
+    const openBtn = document.createElement('button');
+    openBtn.className = 'btn btn-ghost';
+    openBtn.style.cssText = 'font-size:11px;padding:3px 8px;';
+    openBtn.textContent = 'Open';
+    openBtn.onclick = (e) => { e.stopPropagation(); openNoteEditor(note.id); };
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn btn-danger';
+    delBtn.style.cssText = 'font-size:11px;padding:3px 8px;';
+    delBtn.textContent = 'Delete';
+    delBtn.onclick = (e) => { e.stopPropagation(); deleteNote(note.id); };
+
+    footer.appendChild(openBtn);
+    footer.appendChild(delBtn);
+    card.appendChild(titleEl);
+    card.appendChild(bodyEl);
+    card.appendChild(footer);
+    card.ondblclick = () => openNoteEditor(note.id);
+    grid.appendChild(card);
+  });
+}
+
+function addNote() {
+  const colors = NOTE_COLORS;
+  const color = colors[state.notes.length % colors.length];
+  const title = prompt('Note title:');
+  if (title === null) return;
+  const note = { id: uid(), title: title || 'Untitled', body: '', color };
+  state.notes.push(note);
+  renderNotes();
+  openNoteEditor(note.id);
+}
+
+function deleteNote(noteId) {
+  if (!confirm('Delete this note?')) return;
+  state.notes = state.notes.filter(n => n.id !== noteId);
+  renderNotes();
+}
+
+/* ══════════════════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════════════════ */
+function escHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ══════════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════════ */
+renderBoard();
+</script>
+</body>
+</html>
